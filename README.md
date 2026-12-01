@@ -62,7 +62,7 @@ it from `time.Month.String()` / `time.Weekday.String()`:
 `en` has entries too (`MONTH_SHORT:January` → `Jan`). `he-x-NoNikud` inherits
 `he`'s through the baked dictionary. A locale without names of its own (the
 transliterated `ashkenazi*`) reports `ok == false`, so the caller falls back to
-English. These namespaces, like `MEMO:`, are never passed through for `en`: a
+English. These namespaces, like `MEMO:` and `TITLE:`, are never passed through for `en`: a
 missing key reports `ok == false` rather than returning the key.
 
 ## How locales map to BCP-47 tags
@@ -107,7 +107,7 @@ no parent dictionary, so a missing key yields `Sprintf(key) == key` and
   Because of this, `Sprintf(key) == key` reliably means "not found", which is how
   the generated `LookupTranslation` reconstructs the `ok bool`.
 - **`en`, `sephardic`, `""`** are pass-through locales: a lookup that finds no
-  entry returns the key with `ok == true` — except for keys in the `MEMO:` and
+  entry returns the key with `ok == true` — except for keys in the `MEMO:`, `TITLE:` and
   dayjs namespaces (`NO_PASSTHROUGH_PREFIXES` in `src/goEmit.ts`).
 
 ## Go / x/text versions

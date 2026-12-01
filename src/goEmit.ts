@@ -16,7 +16,7 @@ import {DAYJS_PREFIXES} from './dayjsNames.js';
  * Key namespaces that are never passed through for en: a key in one of them
  * is not English text, so an en lookup that finds nothing reports ok=false.
  */
-export const NO_PASSTHROUGH_PREFIXES: readonly string[] = ['MEMO:', ...DAYJS_PREFIXES];
+export const NO_PASSTHROUGH_PREFIXES: readonly string[] = ['MEMO:', 'TITLE:', ...DAYJS_PREFIXES];
 
 /** An npm package the catalogue was generated from, for the file header. */
 export interface PackageSource {
@@ -274,6 +274,9 @@ func TestPassthroughAndMissing(t *testing.T) {
 \t}
 \tif got, ok := LookupTranslation("\\u0000 no such key \\u0000", "he"); ok || got != "\\u0000 no such key \\u0000" {
 \t\tt.Errorf("missing key = %q, %v; want key, false", got, ok)
+\t}
+\tif got, ok := LookupTranslation("TITLE:noSuchZman", "en"); ok || got != "TITLE:noSuchZman" {
+\t\tt.Errorf("missing TITLE: key = %q, %v; want key, false", got, ok)
 \t}
 \tif got, ok := LookupTranslation("MONTH:Smarch", "en"); ok || got != "MONTH:Smarch" {
 \t\tt.Errorf("namespaced en key = %q, %v; want key, false", got, ok)

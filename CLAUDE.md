@@ -93,7 +93,7 @@ Pipeline, one module per stage (`src/`):
   handling format verbs in lookup.
 - **Pass-through locales** `en`, `sephardic`, `""` return the key with
   `ok == true` when no entry is found, **except** for keys in
-  `NO_PASSTHROUGH_PREFIXES` (`MEMO:` and the dayjs namespaces): those are not
+  `NO_PASSTHROUGH_PREFIXES` (`MEMO:`, `TITLE:` and the dayjs namespaces): those are not
   English text, so a miss reports `ok == false`. `en` therefore carries real
   entries for the dayjs keys (`MONTH_SHORT:January` → `Jan`).
 - **dayjs names must match hebcal-web.** The formats (`MMMM`, `D MMMM` with the
