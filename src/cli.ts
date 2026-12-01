@@ -4,6 +4,7 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {readPoFiles} from './poReader.js';
 import {emitGo, PackageSource} from './goEmit.js';
+import {mergeCatalog, readDayjsNames} from './dayjsNames.js';
 
 interface PackagesConfig {
   /** npm package names whose .po files are read, in merge order (later wins). */
@@ -12,6 +13,11 @@ interface PackagesConfig {
   poDir?: string;
   /** node_modules directory the packages live in (default: ./node_modules). */
   nodeModules?: string;
+  /**
+   * dayjs locales whose month and weekday names are added to the catalogue
+   * (see dayjsNames.ts). Each must also be a catalogue locale name.
+   */
+  dayjsLocales?: string[];
 }
 
 interface Args {
@@ -85,7 +91,7 @@ function expandPoPaths(inputs: string[]): string[] {
 function resolveFromConfig(
   configPath: string,
   nodeModulesOverride?: string,
-): {poPaths: string[]; sources: PackageSource[]} {
+): {poPaths: string[]; sources: PackageSource[]; nodeModules: string; dayjsLocales: string[]} {
   const cfg: PackagesConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
   const nodeModules = nodeModulesOverride ?? cfg.nodeModules ?? 'node_modules';
   const poDir = cfg.poDir ?? 'po';
@@ -103,7 +109,7 @@ function resolveFromConfig(
     sources.push({pkg, version});
     poPaths.push(...expandPoPaths([path.join(pkgDir, poDir)]));
   }
-  return {poPaths, sources};
+  return {poPaths, sources, nodeModules, dayjsLocales: cfg.dayjsLocales ?? []};
 }
 
 function main(): void {
@@ -111,6 +117,8 @@ function main(): void {
 
   let poPaths: string[];
   let sources: PackageSource[] = [];
+  let nodeModules = args.nodeModules ?? 'node_modules';
+  let dayjsLocales: string[] = [];
   if (args.poPaths.length > 0) {
     poPaths = expandPoPaths(args.poPaths);
   } else {
@@ -120,7 +128,7 @@ function main(): void {
       usage();
       process.exit(2);
     }
-    ({poPaths, sources} = resolveFromConfig(config, args.nodeModules));
+    ({poPaths, sources, nodeModules, dayjsLocales} = resolveFromConfig(config, args.nodeModules));
   }
 
   if (poPaths.length === 0) {
@@ -129,7 +137,15 @@ function main(): void {
   }
 
   console.error(`Reading ${poPaths.length} .po file(s)...`);
-  const catalog = readPoFiles(poPaths, {warn: (m) => console.error(`  warning: ${m}`)});
+  const warn = (m: string) => console.error(`  warning: ${m}`);
+  const catalog = readPoFiles(poPaths, {warn});
+
+  if (dayjsLocales.length > 0) {
+    console.error(`Adding dayjs month/weekday names for ${dayjsLocales.length} locale(s)...`);
+    const dj = readDayjsNames(dayjsLocales, nodeModules);
+    mergeCatalog(catalog, dj.catalog, warn);
+    sources.push({pkg: 'dayjs', version: dj.version});
+  }
 
   const files = emitGo(catalog, {pkg: args.pkg, withTest: args.withTest, sources});
 

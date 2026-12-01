@@ -7,6 +7,7 @@ import {stripNikud} from '../src/nikud.js';
 import {goQuote} from '../src/goEmit.js';
 import {LOCALES} from '../src/localeMap.js';
 import {readPoFiles} from '../src/poReader.js';
+import {mergeCatalog, readDayjsNames} from '../src/dayjsNames.js';
 
 test('stripNikud removes vowel points and accents', () => {
   // יִשְׂרָאֵל (with niqqud) -> ישראל (bare letters)
@@ -107,4 +108,33 @@ test('goQuote escapes special characters', () => {
   assert.equal(goQuote('line1\nline2\t!'), '"line1\\nline2\\t!"');
   // UTF-8 passes through unescaped
   assert.equal(goQuote('שלום'), '"שלום"');
+});
+
+test('readDayjsNames gives standalone, declined, short and weekday names', () => {
+  const {catalog, version} = readDayjsNames(['en', 'ru', 'he'], 'node_modules');
+  assert.match(version, /^\d+\.\d+\.\d+/);
+  const en = catalog.get('en')!;
+  assert.equal(en.get('MONTH:January'), 'January');
+  assert.equal(en.get('MONTH_SHORT:September'), 'Sep');
+  assert.equal(en.get('WEEKDAY:Sunday'), 'Sunday');
+  assert.equal(en.size, 12 * 3 + 7);
+  const ru = catalog.get('ru')!;
+  // Russian declines a month after a day number: "ноябрь" but "15 ноября".
+  assert.equal(ru.get('MONTH:November'), 'ноябрь');
+  assert.equal(ru.get('MONTH_AFTER_DAY:November'), 'ноября');
+  assert.equal(ru.get('WEEKDAY:Saturday'), 'суббота');
+  assert.equal(catalog.get('he')!.get('MONTH:March'), 'מרץ');
+});
+
+test('mergeCatalog adds locales and warns when it replaces a .po entry', () => {
+  const base = new Map([['de', new Map([['MONTH:March', 'po'], ['Shabbat', 'Schabbat']])]]);
+  const warnings: string[] = [];
+  mergeCatalog(base, new Map([
+    ['de', new Map([['MONTH:March', 'März']])],
+    ['fi', new Map([['MONTH:March', 'maaliskuu']])],
+  ]), (m) => warnings.push(m));
+  assert.equal(base.get('de')!.get('MONTH:March'), 'März');
+  assert.equal(base.get('de')!.get('Shabbat'), 'Schabbat');
+  assert.equal(base.get('fi')!.get('MONTH:March'), 'maaliskuu');
+  assert.equal(warnings.length, 1);
 });
