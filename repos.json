@@ -7,5 +7,6 @@
     "@hebcal/leyning",
     "@hebcal/rest-api",
     "@hebcal/learning"
-  ]
+  ],
+  "dayjsLocales": ["en", "de", "es", "fi", "fr", "he", "hu", "nl", "pl", "pt", "ru", "ro", "uk"]
 }

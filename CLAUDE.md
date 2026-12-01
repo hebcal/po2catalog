@@ -52,7 +52,11 @@ Pipeline, one module per stage (`src/`):
    ordering. **Single source of truth**, emitted verbatim into `catalog.go`.
 4. **`nikud.ts`** — `stripNikud`, a faithful port of hebcal-go's
    `HebrewStripNikkud` (rune range U+0590–U+05C7, sparing only U+05BE MAQAF).
-5. **`goEmit.ts`** — generates `catalog.go`, per-locale `strings_*.go`, and an
+5. **`dayjsNames.ts`** — adds the Gregorian month/weekday names from the dayjs
+   locales listed in `repos.json`'s `dayjsLocales` (`MONTH:`, `MONTH_AFTER_DAY:`,
+   `MONTH_SHORT:`, `WEEKDAY:` + the English name), merged into the parsed
+   catalogue before baking. Config mode only.
+6. **`goEmit.ts`** — generates `catalog.go`, per-locale `strings_*.go`, and an
    optional self-checking `catalog_generated_test.go`.
 
 ## Non-obvious invariants (don't break these)
@@ -87,8 +91,15 @@ Pipeline, one module per stage (`src/`):
 - **`%`-bearing msgids are intentionally dropped** (Hebcal doesn't use them) so
   every entry is safe for `message.Printer.Sprintf`. Re-introducing them means
   handling format verbs in lookup.
-- **Pass-through locales** `en`, `sephardic`, `""` carry no dictionary and return
-  the key with `ok == true`.
+- **Pass-through locales** `en`, `sephardic`, `""` return the key with
+  `ok == true` when no entry is found, **except** for keys in
+  `NO_PASSTHROUGH_PREFIXES` (`MEMO:` and the dayjs namespaces): those are not
+  English text, so a miss reports `ok == false`. `en` therefore carries real
+  entries for the dayjs keys (`MONTH_SHORT:January` → `Jan`).
+- **dayjs names must match hebcal-web.** The formats (`MMMM`, `D MMMM` with the
+  day stripped, `MMM`, `dddd`) and the mid-month sample date are what
+  hebcal-web prints; don't change them without checking the declined forms
+  (ru, uk, pl, fi, …).
 
 ## Go version constraint
 

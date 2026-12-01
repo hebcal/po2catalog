@@ -39,6 +39,32 @@ recorded in the header of every generated `.go` file. The same locale (e.g.
 `he`, `ashkenazi`) appears in several packages; all files for a locale are
 **merged**, with later files overriding earlier duplicates.
 
+### Month and weekday names from dayjs
+
+The catalogue also carries the Gregorian month and weekday names hebcal-web
+prints with [dayjs](https://day.js.org/), so Go code can read them through
+`LookupTranslation` instead of keeping its own table. `repos.json`'s
+`dayjsLocales` lists the locales (the ones hebcal-web's `src/dayjs-locales.js`
+imports, plus `en`); each must also be a catalogue locale. `dayjs` is a
+devDependency and its version is recorded in the file header. The names are
+added only when generating from `repos.json`, not from explicit `.po` paths.
+
+Every key is namespaced and ends in the English name, so a Go caller can build
+it from `time.Month.String()` / `time.Weekday.String()`:
+
+| key                         | example (`ru`) | dayjs format |
+| --------------------------- | -------------- | ------------ |
+| `MONTH:November`            | `ноябрь`       | `MMMM` (standalone, as in a title) |
+| `MONTH_AFTER_DAY:November`  | `ноября`       | `D MMMM` minus the day (declined where the language declines it) |
+| `MONTH_SHORT:November`      | `нояб.`        | `MMM` |
+| `WEEKDAY:Saturday`          | `суббота`      | `dddd` |
+
+`en` has entries too (`MONTH_SHORT:January` → `Jan`). `he-x-NoNikud` inherits
+`he`'s through the baked dictionary. A locale without names of its own (the
+transliterated `ashkenazi*`) reports `ok == false`, so the caller falls back to
+English. These namespaces, like `MEMO:`, are never passed through for `en`: a
+missing key reports `ok == false` rather than returning the key.
+
 ## How locales map to BCP-47 tags
 
 `golang.org/x/text/language` is strict BCP-47, so Hebcal's non-standard locale
@@ -80,8 +106,9 @@ no parent dictionary, so a missing key yields `Sprintf(key) == key` and
 - **Identity translations are dropped** (`msgstr == msgid`), as in `po2golang.js`.
   Because of this, `Sprintf(key) == key` reliably means "not found", which is how
   the generated `LookupTranslation` reconstructs the `ok bool`.
-- **`en`, `sephardic`, `""`** are pass-through locales: lookup returns the key
-  with `ok == true` and they carry no dictionary.
+- **`en`, `sephardic`, `""`** are pass-through locales: a lookup that finds no
+  entry returns the key with `ok == true` — except for keys in the `MEMO:` and
+  dayjs namespaces (`NO_PASSTHROUGH_PREFIXES` in `src/goEmit.ts`).
 
 ## Go / x/text versions
 
@@ -108,7 +135,8 @@ src/
   poReader.ts   parse + merge .po files (gettext-parser)
   localeMap.ts  locale name <-> BCP-47 tag mapping; AllLocales order
   nikud.ts      HebrewStripNikkud port
+  dayjsNames.ts month/weekday names from the dayjs locales
   goEmit.ts     Go code generation (catalog.go, strings_*.go, _test.go)
 test/           unit tests (niqqud, Go quoting)
-repos.json      which repos/po dirs to scan
+repos.json      which npm packages' po dirs to scan, and the dayjs locales
 ```
