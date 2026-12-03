@@ -195,7 +195,20 @@ func isPassthroughKey(key string) bool {
 	return true
 }
 
+type lookupKey struct{ lang, key string }
+
+type lookupVal struct {
+\ts  string
+\tok bool
+}
+
+// lookupCache memoizes LookupTranslation results (including misses) so repeated
+// lookups avoid the printer's Sprintf allocations. The catalogue is immutable
+// after init, so cached results never go stale.
+var lookupCache sync.Map
+
 // LookupTranslation returns the translated message for key in the given locale.
+// Results are memoized per (lowercased locale, key).
 // It returns ok=false when no translation exists (the key is returned as-is).
 //
 // "sephardic" and "" are aliases for the "en" locale. For dictionary locales,
@@ -214,6 +227,17 @@ func LookupTranslation(key string, locale string) (string, bool) {
 \tcase "", "sephardic":
 \t\tlang = "en"
 \t}
+\tck := lookupKey{lang, key}
+\tif v, ok := lookupCache.Load(ck); ok {
+\t\tlv := v.(lookupVal)
+\t\treturn lv.s, lv.ok
+\t}
+\ts, ok := lookupTranslation(key, lang)
+\tlookupCache.Store(ck, lookupVal{s, ok})
+\treturn s, ok
+}
+
+func lookupTranslation(key, lang string) (string, bool) {
 \tp, ok := getPrinter(lang)
 \tif !ok {
 \t\treturn key, false
