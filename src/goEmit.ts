@@ -202,13 +202,16 @@ type lookupVal struct {
 \tok bool
 }
 
-// lookupCache memoizes LookupTranslation results (including misses) so repeated
-// lookups avoid the printer's Sprintf allocations. The catalogue is immutable
-// after init, so cached results never go stale.
+// lookupCache memoizes LookupTranslation results so repeated lookups avoid the
+// printer's Sprintf allocations. The catalogue is immutable after init, so
+// cached results never go stale. It holds only knownKeys in known locales,
+// misses included, which bounds it: a caller may ask for any number of keys
+// that no locale translates (one per date, say).
 var lookupCache sync.Map
 
 // LookupTranslation returns the translated message for key in the given locale.
-// Results are memoized per (lowercased locale, key).
+// Results are memoized per (lowercased locale, key), except for a key that no
+// locale translates.
 // It returns ok=false when no translation exists (the key is returned as-is).
 //
 // "sephardic" and "" are aliases for the "en" locale. For dictionary locales,
@@ -232,24 +235,35 @@ func LookupTranslation(key string, locale string) (string, bool) {
 \t\tlv := v.(lookupVal)
 \t\treturn lv.s, lv.ok
 \t}
-\ts, ok := lookupTranslation(key, lang)
-\tlookupCache.Store(ck, lookupVal{s, ok})
-\treturn s, ok
-}
-
-func lookupTranslation(key, lang string) (string, bool) {
 \tp, ok := getPrinter(lang)
 \tif !ok {
 \t\treturn key, false
 \t}
+\tif _, known := knownKeys[key]; !known {
+\t\treturn key, lang == "en" && isPassthroughKey(key)
+\t}
 \ts := p.Sprintf(key)
-\tif s == key && lang == "en" && isPassthroughKey(key) {
-\t\treturn key, true
-\t}
-\tif s == key {
-\t\treturn key, false
-\t}
-\treturn s, true
+\tok = s != key || (lang == "en" && isPassthroughKey(key))
+\tlookupCache.Store(ck, lookupVal{s, ok})
+\treturn s, ok
+}
+`;
+}
+
+/** Emit keys.go: every key that some locale translates. */
+function emitKeysFile(header: string, pkg: string, baked: Map<string, Dict>): string {
+  const all = new Set<string>();
+  for (const dict of baked.values()) {
+    for (const key of dict.keys()) all.add(key);
+  }
+  const keys = [...all].sort((a, b) => a.localeCompare(b));
+  return `${header}
+
+package ${pkg}
+
+// knownKeys holds every key that at least one locale translates (${keys.length} keys).
+var knownKeys = map[string]struct{}{
+${keys.map((k) => `\t${goQuote(k)}: {},`).join('\n')}
 }
 `;
 }
@@ -278,7 +292,10 @@ function emitTestFile(header: string, pkg: string, baked: Map<string, Dict>, sam
 
 package ${pkg}
 
-import "testing"
+import (
+\t"fmt"
+\t"testing"
+)
 
 func TestLookupTranslation(t *testing.T) {
 \tcases := []struct{ locale, key, want string }{
@@ -309,6 +326,44 @@ func TestPassthroughAndMissing(t *testing.T) {
 \t\tt.Errorf("ashkenazi month = %q, %v; want key, false", got, ok)
 \t}
 }
+
+func TestPercentKeyIsMissing(t *testing.T) {
+\tfor _, key := range []string{"50%", "%d days"} {
+\t\tif got, ok := LookupTranslation(key, "he"); ok || got != key {
+\t\t\tt.Errorf("he %q = %q, %v; want key, false", key, got, ok)
+\t\t}
+\t\tif got, ok := LookupTranslation(key, "en"); !ok || got != key {
+\t\t\tt.Errorf("en %q = %q, %v; want key, true", key, got, ok)
+\t\t}
+\t}
+}
+
+// TestLookupCacheIsBounded: keys and locales come from callers, so remembering
+// the ones that no locale translates would grow without bound.
+func TestLookupCacheIsBounded(t *testing.T) {
+\tcount := func() (n int) {
+\t\tlookupCache.Range(func(_, _ interface{}) bool { n++; return true })
+\t\treturn n
+\t}
+\tbefore := count()
+\tfor i := 0; i < 100; i++ {
+\t\tLookupTranslation(fmt.Sprintf("MEMO:8 Av %d", 5600+i), "en")
+\t\tLookupTranslation(fmt.Sprintf("8 Av %d", 5600+i), "en")
+\t\tLookupTranslation(fmt.Sprintf("8 Av %d", 5600+i), "he")
+\t\tLookupTranslation(fmt.Sprintf("%d%%", i), "he")
+\t\tLookupTranslation("MONTH:January", fmt.Sprintf("xx-%d", i))
+\t}
+\tif after := count(); after != before {
+\t\tt.Errorf("500 unknown lookups grew the cache from %d to %d entries", before, after)
+\t}
+\t// a translation, and a miss for a key that other locales have
+\tfor _, lang := range []string{"fi", "ashkenazi"} {
+\t\tLookupTranslation("MONTH:January", lang)
+\t\tif _, ok := lookupCache.Load(lookupKey{lang, "MONTH:January"}); !ok {
+\t\t\tt.Errorf("%s: a key the catalogue knows is not cached", lang)
+\t\t}
+\t}
+}
 `;
 }
 
@@ -330,6 +385,7 @@ export function emitGo(catalog: Catalog, opts: EmitOptions): Map<string, string>
   const files = new Map<string, string>();
 
   files.set('catalog.go', emitCatalogFile(header, opts.pkg));
+  files.set('keys.go', emitKeysFile(header, opts.pkg, baked));
 
   for (const def of LOCALES) {
     const dict = baked.get(def.name) ?? new Map();

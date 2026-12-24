@@ -136,7 +136,7 @@ src/
   localeMap.ts  locale name <-> BCP-47 tag mapping; AllLocales order
   nikud.ts      HebrewStripNikkud port
   dayjsNames.ts month/weekday names from the dayjs locales
-  goEmit.ts     Go code generation (catalog.go, strings_*.go, _test.go)
+  goEmit.ts     Go code generation (catalog.go, keys.go, strings_*.go, _test.go)
 test/           unit tests (niqqud, Go quoting)
 repos.json      which npm packages' po dirs to scan, and the dayjs locales
 ```

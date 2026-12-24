@@ -56,7 +56,8 @@ Pipeline, one module per stage (`src/`):
    locales listed in `repos.json`'s `dayjsLocales` (`MONTH:`, `MONTH_AFTER_DAY:`,
    `MONTH_SHORT:`, `WEEKDAY:` + the English name), merged into the parsed
    catalogue before baking. Config mode only.
-6. **`goEmit.ts`** — generates `catalog.go`, per-locale `strings_*.go`, and an
+6. **`goEmit.ts`** — generates `catalog.go`, `keys.go` (every
+   key some locale translates), per-locale `strings_*.go`, and an
    optional self-checking `catalog_generated_test.go`.
 
 ## Non-obvious invariants (don't break these)
@@ -91,6 +92,11 @@ Pipeline, one module per stage (`src/`):
 - **`%`-bearing msgids are intentionally dropped** (Hebcal doesn't use them) so
   every entry is safe for `message.Printer.Sprintf`. Re-introducing them means
   handling format verbs in lookup.
+- **`LookupTranslation` caches only keys in the generated `knownKeys`.** Callers
+  ask for unlimited untranslated keys (`MEMO:8 Av 5608`, one per date) and
+  unknown locales, so caching those is a memory leak in a long-running server.
+  An unknown key also never reaches `Sprintf`, which would mangle a `%`. A miss
+  for a known key (`Shabbat` in `en`) is cached, since it is a common lookup.
 - **Pass-through locales** `en`, `sephardic`, `""` return the key with
   `ok == true` when no entry is found, **except** for keys in
   `NO_PASSTHROUGH_PREFIXES` (`MEMO:`, `TITLE:` and the dayjs namespaces): those are not
